@@ -12,7 +12,7 @@ import { dirname, join } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const serverPath = join(__dirname, 'src', 'server.ts');
+const serverPath = join(__dirname, 'src', 'complete-git-server.ts');
 
 // Launch the server using tsx
 const server = spawn('npx', ['tsx', serverPath], {
