@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "enhanced-cli-server": {
+      "command": "node",
+      "args": ["start-windows-simple.js"],
+      "working_directory": "C:\\QT Work\\CLI server\\MCP CLI server",
+      "env": {
+        "NODE_ENV": "production",
+        "MCP_LOG_LEVEL": "info",
+        "MCP_ENABLE_FILE_LOGGING": "true",
+        "NODE_OPTIONS": "--max-old-space-size=4096 --no-warnings --experimental-worker",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_ASKPASS": "true",
+        "GIT_EDITOR": "true",
+        "GIT_PAGER": "cat",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "MCP_PROCESS_TIMEOUT": "20000",
+        "MCP_CIRCUIT_BREAKER_ENABLED": "true"
+      }
+    }
+  }
+}

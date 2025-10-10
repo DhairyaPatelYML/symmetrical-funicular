@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "enhanced-cli-server": {
+      "command": "tsx",
+      "args": ["src/modular-mcp-server.ts"],
+      "cwd": "C:\\QT Work\\CLI server\\MCP CLI server",
+      "env": {
+        "MCP_LOG_LEVEL": "info",
+        "MCP_ENABLE_FILE_LOGGING": "true",
+        "NODE_ENV": "production",
+        "MCP_PROCESS_TIMEOUT": "20000",
+        "MCP_CIRCUIT_BREAKER_ENABLED": "true",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_PAGER": "cat"
+      }
+    }
+  }
+}

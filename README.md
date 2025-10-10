@@ -15,7 +15,7 @@ A secure, production-ready MCP (Model Context Protocol) server for command-line 
 |------|-------------|
 | `execute_command` | Execute shell commands with security controls |
 | `get_system_info` | Retrieve system information and specs |
-| `git_operations` | Git version control operations |  
+| `git_operations` | **Enhanced** Git version control operations (init, remote setup, complete workflows) |
 | `package_manager` | NPM, Yarn, Pip, Composer, .NET package management |
 | `run_operations` | Build, test, and process management |
 | `docker_operations` | Docker container and image management |
