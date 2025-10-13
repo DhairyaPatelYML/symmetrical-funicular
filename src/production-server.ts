@@ -19,7 +19,7 @@ import {
 // Import working tools
 import { cliTool } from './tools/cli-tool.js';
 import { gitTool } from './tools/git-tool.js';
-import { enhancedGitTool } from './tools/enhanced-git-tool.js';
+import { EnhancedGitToolFixed } from './tools/enhanced-git-tool-fixed.js';
 import { intelligentGitTool } from './tools/intelligent-git-tool.js';
 import { fileSystemTool } from './tools/filesystem-tool.js';
 import { processTool, systemInfoTool } from './tools/system-tools.js';
@@ -70,15 +70,18 @@ export class ProductionMcpServer {
   private registerTools(): void {
     console.log('🔧 Registering production tools...');
 
-    const toolsToRegister = [
-      cliTool,
-      gitTool,
-      enhancedGitTool,
-      intelligentGitTool,
-      fileSystemTool,
-      processTool,
-      systemInfoTool,
-    ];
+        // Create instance of fixed enhanced Git tool
+        const enhancedGitToolFixed = new EnhancedGitToolFixed();
+        
+        const toolsToRegister = [
+            cliTool,
+            gitTool,
+            enhancedGitToolFixed,  // Using FIXED version
+            intelligentGitTool,
+            fileSystemTool,
+            processTool,
+            systemInfoTool,
+        ];
 
     for (const tool of toolsToRegister) {
       try {

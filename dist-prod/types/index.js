@@ -64,8 +64,6 @@ export const SystemInfoSchema = z.object({
 // ERROR TYPES
 // =============================================================================
 export class McpError extends Error {
-    code;
-    details;
     constructor(message, code, details) {
         super(message);
         this.code = code;
@@ -91,4 +89,3 @@ export class SecurityError extends McpError {
         this.name = 'SecurityError';
     }
 }
-//# sourceMappingURL=index.js.map

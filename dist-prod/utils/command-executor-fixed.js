@@ -9,9 +9,9 @@ import { configLoader } from '../config/server-config.js';
 import { logger } from './logger.js';
 import { SecurityError } from '../types/index.js';
 export class FixedCommandExecutor {
-    static instance;
-    runningProcesses = new Map();
-    constructor() { }
+    constructor() {
+        this.runningProcesses = new Map();
+    }
     static getInstance() {
         if (!FixedCommandExecutor.instance) {
             FixedCommandExecutor.instance = new FixedCommandExecutor();
@@ -299,4 +299,3 @@ export const fixedCommandExecutor = FixedCommandExecutor.getInstance();
 export const executeCommand = async (options) => {
     return fixedCommandExecutor.execute(options);
 };
-//# sourceMappingURL=command-executor-fixed.js.map

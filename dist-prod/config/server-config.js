@@ -50,7 +50,6 @@ export const DEFAULT_CONFIG = {
  * Environment-based configuration loader
  */
 export class ConfigLoader {
-    config;
     constructor() {
         this.config = this.loadConfig();
     }
@@ -151,4 +150,3 @@ export const validateEnvironment = () => {
     }
     console.log(`[Config] Running in ${process.env.NODE_ENV} mode`);
 };
-//# sourceMappingURL=server-config.js.map

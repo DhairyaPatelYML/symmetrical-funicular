@@ -43,17 +43,17 @@ export declare const CliExecuteSchema: z.ZodObject<{
     timeout: z.ZodDefault<z.ZodOptional<z.ZodNumber>>;
     env: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
 }, "strip", z.ZodTypeAny, {
-    command: string;
-    timeout: number;
-    args?: string[] | undefined;
-    cwd?: string | undefined;
-    env?: Record<string, string> | undefined;
+    command?: string;
+    args?: string[];
+    cwd?: string;
+    timeout?: number;
+    env?: Record<string, string>;
 }, {
-    command: string;
-    args?: string[] | undefined;
-    cwd?: string | undefined;
-    timeout?: number | undefined;
-    env?: Record<string, string> | undefined;
+    command?: string;
+    args?: string[];
+    cwd?: string;
+    timeout?: number;
+    env?: Record<string, string>;
 }>;
 export type CliExecuteArgs = z.infer<typeof CliExecuteSchema>;
 export declare const FileSystemSchema: z.ZodObject<{
@@ -64,19 +64,19 @@ export declare const FileSystemSchema: z.ZodObject<{
     recursive: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
     destination: z.ZodOptional<z.ZodString>;
 }, "strip", z.ZodTypeAny, {
-    path: string;
-    operation: "read" | "write" | "list" | "stat" | "mkdir" | "rmdir" | "copy" | "move" | "delete";
-    encoding: string;
-    recursive: boolean;
-    content?: string | undefined;
-    destination?: string | undefined;
+    path?: string;
+    operation?: "read" | "write" | "list" | "stat" | "mkdir" | "rmdir" | "copy" | "move" | "delete";
+    content?: string;
+    encoding?: string;
+    recursive?: boolean;
+    destination?: string;
 }, {
-    path: string;
-    operation: "read" | "write" | "list" | "stat" | "mkdir" | "rmdir" | "copy" | "move" | "delete";
-    content?: string | undefined;
-    encoding?: string | undefined;
-    recursive?: boolean | undefined;
-    destination?: string | undefined;
+    path?: string;
+    operation?: "read" | "write" | "list" | "stat" | "mkdir" | "rmdir" | "copy" | "move" | "delete";
+    content?: string;
+    encoding?: string;
+    recursive?: boolean;
+    destination?: string;
 }>;
 export type FileSystemArgs = z.infer<typeof FileSystemSchema>;
 export declare const GitSchema: z.ZodObject<{
@@ -89,23 +89,23 @@ export declare const GitSchema: z.ZodObject<{
     files: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
     options: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodAny>>;
 }, "strip", z.ZodTypeAny, {
-    operation: "push" | "status" | "init" | "add" | "commit" | "pull" | "log" | "diff" | "branch" | "clone" | "checkout" | "merge" | "reset" | "stash" | "remote" | "tag";
-    message?: string | undefined;
-    options?: Record<string, any> | undefined;
-    branch?: string | undefined;
-    remote?: string | undefined;
-    repository?: string | undefined;
-    url?: string | undefined;
-    files?: string[] | undefined;
+    message?: string;
+    options?: Record<string, any>;
+    operation?: "push" | "status" | "init" | "add" | "commit" | "pull" | "log" | "diff" | "branch" | "clone" | "checkout" | "merge" | "reset" | "stash" | "remote" | "tag";
+    branch?: string;
+    remote?: string;
+    repository?: string;
+    url?: string;
+    files?: string[];
 }, {
-    operation: "push" | "status" | "init" | "add" | "commit" | "pull" | "log" | "diff" | "branch" | "clone" | "checkout" | "merge" | "reset" | "stash" | "remote" | "tag";
-    message?: string | undefined;
-    options?: Record<string, any> | undefined;
-    branch?: string | undefined;
-    remote?: string | undefined;
-    repository?: string | undefined;
-    url?: string | undefined;
-    files?: string[] | undefined;
+    message?: string;
+    options?: Record<string, any>;
+    operation?: "push" | "status" | "init" | "add" | "commit" | "pull" | "log" | "diff" | "branch" | "clone" | "checkout" | "merge" | "reset" | "stash" | "remote" | "tag";
+    branch?: string;
+    remote?: string;
+    repository?: string;
+    url?: string;
+    files?: string[];
 }>;
 export type GitArgs = z.infer<typeof GitSchema>;
 export declare const ProcessSchema: z.ZodObject<{
@@ -116,30 +116,30 @@ export declare const ProcessSchema: z.ZodObject<{
     command: z.ZodOptional<z.ZodString>;
     args: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
 }, "strip", z.ZodTypeAny, {
-    operation: "list" | "kill" | "info" | "start" | "stop";
-    signal: string;
-    command?: string | undefined;
-    args?: string[] | undefined;
-    pid?: number | undefined;
-    name?: string | undefined;
+    command?: string;
+    args?: string[];
+    operation?: "list" | "kill" | "info" | "start" | "stop";
+    pid?: number;
+    name?: string;
+    signal?: string;
 }, {
-    operation: "list" | "kill" | "info" | "start" | "stop";
-    command?: string | undefined;
-    args?: string[] | undefined;
-    pid?: number | undefined;
-    name?: string | undefined;
-    signal?: string | undefined;
+    command?: string;
+    args?: string[];
+    operation?: "list" | "kill" | "info" | "start" | "stop";
+    pid?: number;
+    name?: string;
+    signal?: string;
 }>;
 export type ProcessArgs = z.infer<typeof ProcessSchema>;
 export declare const SystemInfoSchema: z.ZodObject<{
     category: z.ZodDefault<z.ZodOptional<z.ZodEnum<["all", "os", "hardware", "network", "disk", "memory", "cpu"]>>>;
     detailed: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
 }, "strip", z.ZodTypeAny, {
-    category: "all" | "os" | "hardware" | "network" | "disk" | "memory" | "cpu";
-    detailed: boolean;
+    category?: "all" | "os" | "hardware" | "network" | "disk" | "memory" | "cpu";
+    detailed?: boolean;
 }, {
-    category?: "all" | "os" | "hardware" | "network" | "disk" | "memory" | "cpu" | undefined;
-    detailed?: boolean | undefined;
+    category?: "all" | "os" | "hardware" | "network" | "disk" | "memory" | "cpu";
+    detailed?: boolean;
 }>;
 export type SystemInfoArgs = z.infer<typeof SystemInfoSchema>;
 export interface McpTool {
@@ -183,8 +183,8 @@ export interface ServerConfig {
 }
 export declare class McpError extends Error {
     code: string;
-    details?: any | undefined;
-    constructor(message: string, code: string, details?: any | undefined);
+    details?: any;
+    constructor(message: string, code: string, details?: any);
 }
 export declare class ValidationError extends McpError {
     constructor(message: string, details?: any);

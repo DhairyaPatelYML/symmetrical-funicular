@@ -8,51 +8,53 @@ import { GitSchema } from '../types/index.js';
 import { executeCommand } from '../utils/command-executor-fixed.js';
 import { logger } from '../utils/logger.js';
 export class GitTool {
-    name = 'git_operations';
-    description = 'Git version control operations';
-    inputSchema = {
-        type: "object",
-        properties: {
-            operation: {
-                type: "string",
-                enum: [
-                    "init", "status", "add", "commit", "push", "pull", "log", "diff", "branch",
-                    "clone", "checkout", "merge", "reset", "stash", "remote", "tag"
-                ],
-                description: "Git operation to perform"
+    constructor() {
+        this.name = 'git_operations';
+        this.description = 'Git version control operations';
+        this.inputSchema = {
+            type: "object",
+            properties: {
+                operation: {
+                    type: "string",
+                    enum: [
+                        "init", "status", "add", "commit", "push", "pull", "log", "diff", "branch",
+                        "clone", "checkout", "merge", "reset", "stash", "remote", "tag"
+                    ],
+                    description: "Git operation to perform"
+                },
+                repository: {
+                    type: "string",
+                    description: "Repository path"
+                },
+                message: {
+                    type: "string",
+                    description: "Commit message"
+                },
+                branch: {
+                    type: "string",
+                    description: "Branch name"
+                },
+                remote: {
+                    type: "string",
+                    description: "Remote name"
+                },
+                url: {
+                    type: "string",
+                    description: "Repository URL for clone"
+                },
+                files: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "Specific files to operate on"
+                },
+                options: {
+                    type: "object",
+                    description: "Additional Git options"
+                }
             },
-            repository: {
-                type: "string",
-                description: "Repository path"
-            },
-            message: {
-                type: "string",
-                description: "Commit message"
-            },
-            branch: {
-                type: "string",
-                description: "Branch name"
-            },
-            remote: {
-                type: "string",
-                description: "Remote name"
-            },
-            url: {
-                type: "string",
-                description: "Repository URL for clone"
-            },
-            files: {
-                type: "array",
-                items: { type: "string" },
-                description: "Specific files to operate on"
-            },
-            options: {
-                type: "object",
-                description: "Additional Git options"
-            }
-        },
-        required: ["operation"]
-    };
+            required: ["operation"]
+        };
+    }
     async execute(args) {
         const startTime = Date.now();
         try {
@@ -512,4 +514,3 @@ export class GitTool {
 }
 // Export singleton instance
 export const gitTool = new GitTool();
-//# sourceMappingURL=git-tool.js.map

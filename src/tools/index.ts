@@ -11,7 +11,7 @@ import { logger } from '../utils/logger.js';
 // Import all tool implementations
 import { cliTool } from './cli-tool.js';
 import { gitTool } from './git-tool.js';
-import { enhancedGitTool } from './enhanced-git-tool.js';
+import { EnhancedGitToolFixed } from './enhanced-git-tool-fixed.js';
 import { intelligentGitTool } from './intelligent-git-tool.js';
 import { fileSystemTool } from './filesystem-tool.js';
 import { processTool, systemInfoTool } from './system-tools.js';
@@ -53,7 +53,8 @@ export class ToolRegistryManager {
     // Register all tools
     this.registerTool(cliTool);
     this.registerTool(gitTool);
-    this.registerTool(enhancedGitTool); // Smart Git operations with auto-recovery
+    const enhancedGitTool = new EnhancedGitToolFixed();
+    this.registerTool(enhancedGitTool); // Smart Git operations with auto-recovery - FIXED VERSION
     this.registerTool(intelligentGitTool); // REAL intelligent Git with GitHub API integration
     this.registerTool(fileSystemTool);
     this.registerTool(processTool);

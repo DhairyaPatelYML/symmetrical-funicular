@@ -8,10 +8,9 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { configLoader } from '../config/server-config.js';
 export class Logger {
-    static instance;
-    logQueue = [];
-    isWriting = false;
     constructor() {
+        this.logQueue = [];
+        this.isWriting = false;
         // Ensure log directory exists
         this.ensureLogDirectory();
     }
@@ -134,4 +133,3 @@ export const logger = Logger.getInstance();
 export const logServer = (level, message, data, error) => logger[level]('SERVER', message, data || error);
 export const logTool = (level, toolName, message, data, error) => logger[level](`TOOL:${toolName.toUpperCase()}`, message, data || error);
 export const logHandler = (level, handlerName, message, data, error) => logger[level](`HANDLER:${handlerName.toUpperCase()}`, message, data || error);
-//# sourceMappingURL=logger.js.map

@@ -10,41 +10,43 @@ import { logger } from '../utils/logger.js';
 import os from 'os';
 // Process Management Tool
 export class ProcessTool {
-    name = 'process_management';
-    description = 'System process management and monitoring';
-    inputSchema = {
-        type: "object",
-        properties: {
-            operation: {
-                type: "string",
-                enum: ["list", "kill", "info", "start", "stop"],
-                description: "Process operation"
+    constructor() {
+        this.name = 'process_management';
+        this.description = 'System process management and monitoring';
+        this.inputSchema = {
+            type: "object",
+            properties: {
+                operation: {
+                    type: "string",
+                    enum: ["list", "kill", "info", "start", "stop"],
+                    description: "Process operation"
+                },
+                pid: {
+                    type: "number",
+                    description: "Process ID"
+                },
+                name: {
+                    type: "string",
+                    description: "Process name pattern"
+                },
+                signal: {
+                    type: "string",
+                    description: "Signal to send",
+                    default: "SIGTERM"
+                },
+                command: {
+                    type: "string",
+                    description: "Command to start new process"
+                },
+                args: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "Arguments for new process"
+                }
             },
-            pid: {
-                type: "number",
-                description: "Process ID"
-            },
-            name: {
-                type: "string",
-                description: "Process name pattern"
-            },
-            signal: {
-                type: "string",
-                description: "Signal to send",
-                default: "SIGTERM"
-            },
-            command: {
-                type: "string",
-                description: "Command to start new process"
-            },
-            args: {
-                type: "array",
-                items: { type: "string" },
-                description: "Arguments for new process"
-            }
-        },
-        required: ["operation"]
-    };
+            required: ["operation"]
+        };
+    }
     async execute(args) {
         const startTime = Date.now();
         try {
@@ -197,24 +199,26 @@ export class ProcessTool {
 }
 // System Information Tool
 export class SystemInfoTool {
-    name = 'system_info';
-    description = 'System information and diagnostics';
-    inputSchema = {
-        type: "object",
-        properties: {
-            category: {
-                type: "string",
-                enum: ["all", "os", "hardware", "network", "disk", "memory", "cpu"],
-                description: "Information category",
-                default: "all"
-            },
-            detailed: {
-                type: "boolean",
-                description: "Include detailed information",
-                default: false
+    constructor() {
+        this.name = 'system_info';
+        this.description = 'System information and diagnostics';
+        this.inputSchema = {
+            type: "object",
+            properties: {
+                category: {
+                    type: "string",
+                    enum: ["all", "os", "hardware", "network", "disk", "memory", "cpu"],
+                    description: "Information category",
+                    default: "all"
+                },
+                detailed: {
+                    type: "boolean",
+                    description: "Include detailed information",
+                    default: false
+                }
             }
-        }
-    };
+        };
+    }
     async execute(args) {
         const startTime = Date.now();
         try {
@@ -366,4 +370,3 @@ export class SystemInfoTool {
 // Export singleton instances
 export const processTool = new ProcessTool();
 export const systemInfoTool = new SystemInfoTool();
-//# sourceMappingURL=system-tools.js.map

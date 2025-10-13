@@ -11,7 +11,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema, InitializeRequestSchema,
 // Import working tools
 import { cliTool } from './tools/cli-tool.js';
 import { gitTool } from './tools/git-tool.js';
-import { enhancedGitTool } from './tools/enhanced-git-tool.js';
+import { EnhancedGitToolFixed } from './tools/enhanced-git-tool-fixed.js';
 import { intelligentGitTool } from './tools/intelligent-git-tool.js';
 import { fileSystemTool } from './tools/filesystem-tool.js';
 import { processTool, systemInfoTool } from './tools/system-tools.js';
@@ -19,9 +19,8 @@ import { processTool, systemInfoTool } from './tools/system-tools.js';
  * Production MCP Server Class
  */
 export class ProductionMcpServer {
-    server;
-    tools = new Map();
     constructor() {
+        this.tools = new Map();
         console.log('🚀 Initializing Production MCP CLI Server...');
         // Create MCP server
         this.server = new Server({
@@ -49,10 +48,12 @@ export class ProductionMcpServer {
     }
     registerTools() {
         console.log('🔧 Registering production tools...');
+        // Create instance of fixed enhanced Git tool
+        const enhancedGitToolFixed = new EnhancedGitToolFixed();
         const toolsToRegister = [
             cliTool,
             gitTool,
-            enhancedGitTool,
+            enhancedGitToolFixed, // Using FIXED version
             intelligentGitTool,
             fileSystemTool,
             processTool,
@@ -177,4 +178,3 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     });
 }
 export default ProductionMcpServer;
-//# sourceMappingURL=production-server.js.map

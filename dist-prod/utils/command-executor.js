@@ -9,9 +9,9 @@ import { configLoader } from '../config/server-config.js';
 import { logger } from './logger.js';
 import { SecurityError } from '../types/index.js';
 export class CommandExecutor {
-    static instance;
-    runningProcesses = new Map();
-    constructor() { }
+    constructor() {
+        this.runningProcesses = new Map();
+    }
     static getInstance() {
         if (!CommandExecutor.instance) {
             CommandExecutor.instance = new CommandExecutor();
@@ -298,4 +298,3 @@ export const executeSimple = async (command, args = [], cwd) => {
         cwd,
     });
 };
-//# sourceMappingURL=command-executor.js.map

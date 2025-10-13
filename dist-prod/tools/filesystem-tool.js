@@ -11,41 +11,43 @@ import path from 'path';
 import { configLoader } from '../config/server-config.js';
 import { SecurityError, ExecutionError } from '../types/index.js';
 export class FileSystemTool {
-    name = 'filesystem';
-    description = 'File system operations for reading, writing, and managing files';
-    inputSchema = {
-        type: "object",
-        properties: {
-            operation: {
-                type: "string",
-                enum: ["read", "write", "list", "stat", "mkdir", "rmdir", "copy", "move", "delete"],
-                description: "File system operation"
+    constructor() {
+        this.name = 'filesystem';
+        this.description = 'File system operations for reading, writing, and managing files';
+        this.inputSchema = {
+            type: "object",
+            properties: {
+                operation: {
+                    type: "string",
+                    enum: ["read", "write", "list", "stat", "mkdir", "rmdir", "copy", "move", "delete"],
+                    description: "File system operation"
+                },
+                path: {
+                    type: "string",
+                    description: "File or directory path"
+                },
+                content: {
+                    type: "string",
+                    description: "Content for write operations"
+                },
+                encoding: {
+                    type: "string",
+                    description: "File encoding",
+                    default: "utf8"
+                },
+                recursive: {
+                    type: "boolean",
+                    description: "Recursive operation for directories",
+                    default: false
+                },
+                destination: {
+                    type: "string",
+                    description: "Destination path for copy/move operations"
+                }
             },
-            path: {
-                type: "string",
-                description: "File or directory path"
-            },
-            content: {
-                type: "string",
-                description: "Content for write operations"
-            },
-            encoding: {
-                type: "string",
-                description: "File encoding",
-                default: "utf8"
-            },
-            recursive: {
-                type: "boolean",
-                description: "Recursive operation for directories",
-                default: false
-            },
-            destination: {
-                type: "string",
-                description: "Destination path for copy/move operations"
-            }
-        },
-        required: ["operation", "path"]
-    };
+            required: ["operation", "path"]
+        };
+    }
     async execute(args) {
         const startTime = Date.now();
         try {
@@ -467,4 +469,3 @@ export class FileSystemTool {
 }
 // Export singleton instance
 export const fileSystemTool = new FileSystemTool();
-//# sourceMappingURL=filesystem-tool.js.map

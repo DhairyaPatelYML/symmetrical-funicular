@@ -14,75 +14,77 @@ import { z } from 'zod';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 export class IntelligentGitTool {
-    name = 'intelligent_git_operations';
-    description = 'Fully automated Git operations with real remote configuration and repository management';
-    inputSchema = {
-        type: "object",
-        properties: {
-            operation: {
-                type: "string",
-                enum: [
-                    // Standard Git operations
-                    "init", "status", "add", "commit", "push", "pull", "log", "diff", "branch",
-                    "clone", "checkout", "merge", "reset", "stash", "remote", "tag",
-                    // Intelligent operations - REAL implementations
-                    "auto_setup_project", "smart_push_with_repo_creation", "intelligent_merge",
-                    "auto_resolve_conflicts", "setup_github_repo", "detect_and_fix_issues",
-                    "complete_git_workflow", "sync_with_remote", "create_pull_request"
-                ],
-                description: "Git operation to perform"
+    constructor() {
+        this.name = 'intelligent_git_operations';
+        this.description = 'Fully automated Git operations with real remote configuration and repository management';
+        this.inputSchema = {
+            type: "object",
+            properties: {
+                operation: {
+                    type: "string",
+                    enum: [
+                        // Standard Git operations
+                        "init", "status", "add", "commit", "push", "pull", "log", "diff", "branch",
+                        "clone", "checkout", "merge", "reset", "stash", "remote", "tag",
+                        // Intelligent operations - REAL implementations
+                        "auto_setup_project", "smart_push_with_repo_creation", "intelligent_merge",
+                        "auto_resolve_conflicts", "setup_github_repo", "detect_and_fix_issues",
+                        "complete_git_workflow", "sync_with_remote", "create_pull_request"
+                    ],
+                    description: "Git operation to perform"
+                },
+                repository: {
+                    type: "string",
+                    description: "Repository path (defaults to current directory)"
+                },
+                message: {
+                    type: "string",
+                    description: "Commit message"
+                },
+                branch: {
+                    type: "string",
+                    description: "Branch name"
+                },
+                remote: {
+                    type: "string",
+                    description: "Remote name (defaults to 'origin')"
+                },
+                repoName: {
+                    type: "string",
+                    description: "Repository name for creation"
+                },
+                githubToken: {
+                    type: "string",
+                    description: "GitHub personal access token for repository operations"
+                },
+                username: {
+                    type: "string",
+                    description: "Git username"
+                },
+                email: {
+                    type: "string",
+                    description: "Git email"
+                },
+                description: {
+                    type: "string",
+                    description: "Repository description"
+                },
+                private: {
+                    type: "boolean",
+                    description: "Create private repository"
+                },
+                autoCommit: {
+                    type: "boolean",
+                    description: "Automatically commit changes before operations"
+                },
+                createReadme: {
+                    type: "boolean",
+                    description: "Create README.md file"
+                }
             },
-            repository: {
-                type: "string",
-                description: "Repository path (defaults to current directory)"
-            },
-            message: {
-                type: "string",
-                description: "Commit message"
-            },
-            branch: {
-                type: "string",
-                description: "Branch name"
-            },
-            remote: {
-                type: "string",
-                description: "Remote name (defaults to 'origin')"
-            },
-            repoName: {
-                type: "string",
-                description: "Repository name for creation"
-            },
-            githubToken: {
-                type: "string",
-                description: "GitHub personal access token for repository operations"
-            },
-            username: {
-                type: "string",
-                description: "Git username"
-            },
-            email: {
-                type: "string",
-                description: "Git email"
-            },
-            description: {
-                type: "string",
-                description: "Repository description"
-            },
-            private: {
-                type: "boolean",
-                description: "Create private repository"
-            },
-            autoCommit: {
-                type: "boolean",
-                description: "Automatically commit changes before operations"
-            },
-            createReadme: {
-                type: "boolean",
-                description: "Create README.md file"
-            }
-        },
-        required: ["operation"]
-    };
+            required: ["operation"]
+        };
+    }
     async execute(args) {
         const startTime = Date.now();
         try {
@@ -822,4 +824,3 @@ export class IntelligentGitTool {
 }
 // Export singleton instance
 export const intelligentGitTool = new IntelligentGitTool();
-//# sourceMappingURL=intelligent-git-tool.js.map
