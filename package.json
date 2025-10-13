@@ -5,11 +5,16 @@
   "description": "Fresh MCP server with Git operations",
   "main": "src/server.js",
   "scripts": {
-    "start": "node src/server.js",
+    "start": "node start-server.js",
+    "start:prod": "node dist/real-mcp-server.js",
+    "start:dev": "npx tsx src/real-mcp-server.ts",
+    "build": "npx tsc --project tsconfig.json",
+    "build:old": "npx tsc src/real-mcp-server.ts src/missing-tools-extension.ts --outDir dist --target ES2022 --module ESNext --moduleResolution Node --strict --esModuleInterop --skipLibCheck",
     "dev": "tsx src/server.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.17.4"
+    "@modelcontextprotocol/sdk": "^1.17.4",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
