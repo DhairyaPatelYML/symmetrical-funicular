@@ -1,0 +1,30 @@
+{
+  "name": "my-custom-dynamic-mcp-server",
+  "version": "7.0.0",
+  "description": "Customized Dynamic MCP CLI Server - Zero Hardcoding",
+  "tools": {
+    "enabled": ["dynamic_git_operations", "dynamic_cli_execute", "dynamic_filesystem", "dynamic_system_info"],
+    "disabled": [],
+    "timeout": 45000,
+    "maxConcurrent": 8
+  },
+  "paths": {
+    "configDirectory": "${HOME}/.config/mcp-custom",
+    "logsDirectory": "${HOME}/.logs/mcp-custom",
+    "tempDirectory": "${PWD}/temp"
+  },
+  "envFiles": [
+    "${PWD}/.env",
+    "${HOME}/Documents/.env"
+  ],
+  "logging": {
+    "level": "debug",
+    "enabled": true,
+    "file": "${HOME}/.logs/mcp-custom/server.log"
+  },
+  "variables": {
+    "PROJECT_NAME": "MyAwesomeProject",
+    "DEFAULT_BRANCH": "develop",
+    "CUSTOM_PATH": "${HOME}/projects/${PROJECT_NAME}"
+  }
+}

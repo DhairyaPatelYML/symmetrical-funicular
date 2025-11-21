@@ -1,19 +1,20 @@
 {
-  "name": "mcp-git-server",
+  "name": "mcp-cli-server",
   "version": "1.0.0",
   "type": "module",
-  "description": "Fresh MCP server with Git operations",
-  "main": "src/server.js",
+  "description": "MCP CLI server with Git operations",
+  "main": "src/index.js",
   "scripts": {
-    "start": "node start-server.js",
-    "start:prod": "node dist/real-mcp-server.js",
-    "start:dev": "npx tsx src/real-mcp-server.ts",
+    "start": "npx tsx src/index.ts",
+    "start:prod": "node dist/index.js",
+    "start:dev": "npx tsx src/index.ts",
     "build": "npx tsc --project tsconfig.json",
-    "build:old": "npx tsc src/real-mcp-server.ts src/missing-tools-extension.ts --outDir dist --target ES2022 --module ESNext --moduleResolution Node --strict --esModuleInterop --skipLibCheck",
-    "dev": "tsx src/server.ts"
+    "build:prod": "npx tsc src/real-mcp-server.ts src/missing-tools-extension.ts --outDir dist --target ES2022 --module ESNext --moduleResolution Node --strict --esModuleInterop --skipLibCheck",
+    "dev": "npx tsx src/real-mcp-server.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.4",
+    "dotenv": "^17.2.3",
     "zod": "^3.25.76"
   },
   "devDependencies": {

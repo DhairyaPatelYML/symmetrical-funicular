@@ -25,7 +25,7 @@ const SystemInfoSchema = z.object({
 });
 
 const GitOperationsSchema = z.object({
-  operation: z.enum(['status', 'log', 'diff', 'branch', 'add', 'commit', 'push', 'pull', 'fetch', 'clone', 'remote', 'init', 'init_and_push', 'pull_and_push']),
+  operation: z.enum(['status', 'log', 'diff', 'branch', 'checkout', 'add', 'commit', 'push', 'pull', 'fetch', 'clone', 'remote', 'init', 'init_and_push', 'pull_and_push', 'setup_remote_and_pull']),
   repo_path: z.string().default('.'),
   options: z.record(z.any()).optional().default({}),
 });
@@ -48,9 +48,9 @@ const DockerOperationsSchema = z.object({
   options: z.record(z.any()).optional().default({}),
 });
 
-const GitLabOperationsSchema = z.object({
-  operation: z.enum(['projects', 'issues', 'merge_requests', 'pipelines', 'branches']),
-  project_id: z.string().optional(),
+const NetworkOperationsSchema = z.object({
+  operation: z.enum(['ping', 'curl', 'wget', 'port_scan', 'dns_lookup', 'network_info']),
+  target: z.string().optional(),
   options: z.record(z.any()).optional().default({}),
 });
 
@@ -829,6 +829,70 @@ async function executeProtocolRequest(
     timeout,
     operationType,
     isProtocolRequest: true  // This triggers immediate execution
+  });
+}
+
+// Clean git command execution for internal operations (no metadata pollution)
+async function executeGitCommandClean(
+  args: string[],
+  workingDir: string,
+  timeout?: number
+): Promise<{stdout: string, stderr: string, success: boolean}> {
+  return new Promise((resolve) => {
+    const startTime = Date.now();
+    const effectiveTimeout = timeout || 10000;
+    
+    try {
+      const child = spawn('git', args, {
+        stdio: ["ignore", "pipe", "pipe"],
+        cwd: workingDir,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          GIT_TERMINAL_PROMPT: '0',
+          GIT_ASKPASS: 'true',
+        }
+      });
+      
+      let stdout = "";
+      let stderr = "";
+      let resolved = false;
+      
+      const timeoutHandle = setTimeout(() => {
+        if (!resolved) {
+          resolved = true;
+          child.kill('SIGTERM');
+          resolve({ stdout: "", stderr: "timeout", success: false });
+        }
+      }, effectiveTimeout);
+      
+      child.stdout?.on("data", (data) => {
+        stdout += data.toString();
+      });
+      
+      child.stderr?.on("data", (data) => {
+        stderr += data.toString();
+      });
+      
+      child.on("close", (code) => {
+        if (!resolved) {
+          resolved = true;
+          clearTimeout(timeoutHandle);
+          resolve({ stdout: stdout.trim(), stderr: stderr.trim(), success: code === 0 });
+        }
+      });
+      
+      child.on("error", () => {
+        if (!resolved) {
+          resolved = true;
+          clearTimeout(timeoutHandle);
+          resolve({ stdout: "", stderr: "spawn error", success: false });
+        }
+      });
+      
+    } catch (error) {
+      resolve({ stdout: "", stderr: "exception", success: false });
+    }
   });
 }
 
@@ -1825,6 +1889,187 @@ async function hasFilesToAdd(repoPath: string): Promise<{ hasFiles: boolean; rea
   }
 }
 
+// Composite workflow: Setup remote and pull (for repos initialized locally)
+async function handleSetupRemoteAndPullWorkflow(repoPath: string, options: any): Promise<any> {
+  try {
+    const results: string[] = [];
+    
+    // Step 1: Validate required parameters
+    if (!options.remote_url) {
+      return {
+        content: [{
+          type: "text",
+          text: `❌ Missing required parameter: remote_url\n\nWorking Directory: ${repoPath}\n\n🔧 Required parameter:\n• options.remote_url: Repository URL to connect to\n\n📝 Example:\n{
+  "operation": "setup_remote_and_pull",
+  "options": {
+    "remote_url": "https://github.com/user/repo.git",
+    "remote_name": "origin"
+  }
+}\n\nℹ️ This operation:\n1. Adds the specified remote to your local repository\n2. Pulls the latest changes from that remote\n3. Handles merge conflicts and provides guidance`
+        }],
+        isError: true,
+      };
+    }
+    
+    const remoteName = options.remote_name || 'origin';
+    const remoteUrl = options.remote_url;
+    
+    results.push('🚀 Starting setup-remote-and-pull workflow...');
+    results.push(`📁 Working Directory: ${repoPath}`);
+    results.push(`🔗 Remote Name: ${remoteName}`);
+    results.push(`🌐 Remote URL: ${remoteUrl}`);
+    
+    // Step 2: Check if repository exists
+    const validation = await validateGitRepository(repoPath);
+    if (!validation.valid) {
+      return {
+        content: [{ type: "text", text: `❌ ${validation.error}` }],
+        isError: true,
+      };
+    }
+    results.push('✅ Git repository validated');
+    
+    // Step 3: Check if remote already exists
+    const existingRemoteCheck = await executeGitCommandClean(['remote', 'get-url', remoteName], repoPath, 5000);
+    
+    if (existingRemoteCheck.success) {
+      const existingUrl = existingRemoteCheck.stdout.trim();
+      if (existingUrl === remoteUrl) {
+        results.push(`✅ Remote '${remoteName}' already configured correctly`);
+      } else {
+        results.push(`🔄 Remote '${remoteName}' exists with different URL: ${existingUrl}`);
+        results.push(`🔄 Updating to: ${remoteUrl}`);
+        
+        const updateResult = await executeGitCommandClean(['remote', 'set-url', remoteName, remoteUrl], repoPath, 10000);
+        if (updateResult.success) {
+          results.push('✅ Remote URL updated successfully');
+        } else {
+          return {
+            content: [{ type: "text", text: `❌ Failed to update remote URL: ${updateResult.stderr}` }],
+            isError: true,
+          };
+        }
+      }
+    } else {
+      // Remote doesn't exist, add it
+      results.push(`🔗 Adding remote '${remoteName}'...`);
+      const addRemoteResult = await executeGitCommandClean(['remote', 'add', remoteName, remoteUrl], repoPath, 10000);
+      
+      if (addRemoteResult.success) {
+        results.push('✅ Remote added successfully');
+      } else {
+        return {
+          content: [{ type: "text", text: `❌ Failed to add remote: ${addRemoteResult.stderr}\n\n🔧 Common issues:\n• Invalid repository URL\n• Network connectivity problems\n• Remote name already exists` }],
+          isError: true,
+        };
+      }
+    }
+    
+    // Step 4: Get current branch
+    const branchResult = await executeGitCommandClean(['branch', '--show-current'], repoPath, 5000);
+    const currentBranch = branchResult.success ? branchResult.stdout.trim() : 'main';
+    results.push(`🌿 Current branch: ${currentBranch}`);
+    
+    // Step 5: Check for uncommitted changes
+    const statusResult = await executeGitCommandClean(['status', '--porcelain'], repoPath, 5000);
+    const hasUncommittedChanges = statusResult.success && statusResult.stdout.trim().length > 0;
+    
+    if (hasUncommittedChanges) {
+      results.push('⚠️ Uncommitted changes detected');
+      results.push('💾 Stashing changes before pull...');
+      
+      const stashResult = await executeGitCommandClean(['stash', 'push', '-m', 'Auto-stash for setup-remote-and-pull'], repoPath, 10000);
+      if (!stashResult.success) {
+        return {
+          content: [{ type: "text", text: `❌ Failed to stash changes: ${stashResult.stderr}\n\n🔧 Please commit or stash your changes manually before pulling` }],
+          isError: true,
+        };
+      }
+      results.push('✅ Changes stashed successfully');
+    }
+    
+    try {
+      // Step 6: Pull from remote
+      const targetBranch = options.branch || currentBranch;
+      results.push(`⬇️ Pulling from ${remoteName}/${targetBranch}...`);
+      
+      const pullArgs = ['pull', remoteName, targetBranch];
+      if (options.rebase) {
+        pullArgs.splice(1, 0, '--rebase');
+        results.push('🔄 Using rebase mode');
+      }
+      
+      const pullResult = await executeGitCommandClean(pullArgs, repoPath, 30000);
+      
+      if (pullResult.success) {
+        results.push('✅ Successfully pulled changes from remote');
+        
+        // Restore stash if we created one
+        if (hasUncommittedChanges) {
+          results.push('🔙 Restoring stashed changes...');
+          const popResult = await executeGitCommandClean(['stash', 'pop'], repoPath, 10000);
+          if (popResult.success) {
+            results.push('✅ Stashed changes restored');
+          } else {
+            results.push(`⚠️ Could not automatically restore stash: ${popResult.stderr}`);
+            results.push('📝 Manual action needed: git stash pop');
+          }
+        }
+        
+        results.push('\n✨ Setup complete! Your repository is now connected to the remote.');
+        results.push('📝 Next steps:');
+        results.push(`• Push changes: git push ${remoteName} ${currentBranch}`);
+        results.push(`• Set upstream: git push --set-upstream ${remoteName} ${currentBranch}`);
+        results.push(`• Check status: git status`);
+        
+      } else {
+        const errorText = pullResult.stderr || pullResult.stdout;
+        
+        if (errorText.includes('conflict') || errorText.includes('CONFLICT')) {
+          results.push('❌ Pull completed but has merge conflicts');
+          results.push('🛠️ Resolution steps:');
+          results.push('  1. Resolve conflicts in affected files');
+          results.push('  2. Stage resolved files: git add <file>');
+          results.push('  3. Complete merge: git commit');
+          if (hasUncommittedChanges) {
+            results.push('  4. Restore stash: git stash pop');
+          }
+        } else if (errorText.includes('diverged') || errorText.includes('non-fast-forward')) {
+          results.push('❌ Branches have diverged - cannot fast-forward');
+          results.push('💡 Suggestions:');
+          results.push('  • Use rebase: {"rebase": true}');
+          results.push('  • Or merge manually: git pull --no-rebase');
+        } else {
+          results.push(`❌ Pull failed: ${errorText}`);
+        }
+        
+        return {
+          content: [{ type: "text", text: results.join('\n') }],
+          isError: true,
+        };
+      }
+      
+    } catch (pullError) {
+      results.push(`❌ Pull operation failed: ${pullError instanceof Error ? pullError.message : String(pullError)}`);
+      return {
+        content: [{ type: "text", text: results.join('\n') }],
+        isError: true,
+      };
+    }
+    
+    return {
+      content: [{ type: "text", text: results.join('\n') }],
+      isError: false,
+    };
+    
+  } catch (error) {
+    return {
+      content: [{ type: "text", text: `Setup-remote-and-pull workflow failed: ${error instanceof Error ? error.message : String(error)}` }],
+      isError: true,
+    };
+  }
+}
+
 // Git operations handler with improved safety and validation
 async function handleGitOperations(operation: string, repoPath: string, options: any): Promise<any> {
   try {
@@ -1869,8 +2114,85 @@ async function handleGitOperations(operation: string, repoPath: string, options:
         if (options.cached) args.push('--cached');
         break;
       case 'branch':
-        args.push('branch');
-        if (options.all) args.push('--all');
+        // Enhanced branch operations: list, create, checkout, create-and-checkout
+        if (options.checkout) {
+          // Checkout existing branch: git checkout <branch-name>
+          if (!options.name && !options.branch) {
+            return {
+              content: [{ type: "text", text: "❌ Branch checkout requires 'name' or 'branch' option" }],
+              isError: true,
+            };
+          }
+          args.push('checkout');
+          args.push(options.name || options.branch);
+          
+          // Support checkout with branch creation
+          if (options.create || options.b) {
+            args.splice(1, 0, '-b'); // Insert -b after 'checkout'
+          }
+          
+        } else if (options.create || options.name) {
+          // Create new branch: git branch <branch-name> [start-point]
+          if (!options.name && !options.branch) {
+            return {
+              content: [{ type: "text", text: "❌ Branch creation requires 'name' or 'branch' option" }],
+              isError: true,
+            };
+          }
+          args.push('branch');
+          args.push(options.name || options.branch);
+          
+          // Optional start point (commit, branch, or tag to branch from)
+          if (options.start_point || options.from) {
+            args.push(options.start_point || options.from);
+          }
+          
+        } else {
+          // Default: list branches
+          args.push('branch');
+          if (options.all || options.a) args.push('--all');
+          if (options.remote || options.r) args.push('--remote');
+          if (options.verbose || options.v) args.push('--verbose');
+        }
+        break;
+      case 'checkout':
+        // Dedicated checkout operation: git checkout <branch-name> [-b for new branch]
+        if (!options.branch && !options.name) {
+          return {
+            content: [{ type: "text", text: "❌ Checkout requires 'branch' or 'name' option" }],
+            isError: true,
+          };
+        }
+        
+        args.push('checkout');
+        
+        // Create new branch during checkout
+        if (options.create || options.b) {
+          args.push('-b');
+        }
+        
+        // Add the branch name
+        args.push(options.branch || options.name);
+        
+        // Optional start point for new branch
+        if ((options.create || options.b) && (options.start_point || options.from)) {
+          args.push(options.start_point || options.from);
+        }
+        
+        // Additional checkout options
+        if (options.force || options.f) {
+          args.splice(-1, 0, '--force'); // Insert before branch name
+        }
+        
+        if (options.track) {
+          args.splice(-1, 0, '--track');
+        }
+        
+        if (options.no_track) {
+          args.splice(-1, 0, '--no-track');
+        }
+        
+        console.error(`[GIT-CHECKOUT] Prepared checkout args: [${args.join(', ')}]`);
         break;
       case 'add':
         // CRITICAL FIX: Validate before adding to prevent hanging
@@ -1916,11 +2238,10 @@ async function handleGitOperations(operation: string, repoPath: string, options:
         console.error(`[GIT-COMMIT] Prepared commit args: [${args.join(', ')}]`);
         break;
       case 'push':
-        // CRITICAL FIX: Validate remote is configured before attempting push
-        // This prevents git push from hanging when no remote is configured
-        const remoteValidation = await executeCommand('git', ['remote', 'get-url', options.remote || 'origin'], repoPath, 10000, 'git_remote');
-        if (remoteValidation.isError) {
-          const remoteName = options.remote || 'origin';
+        // CRITICAL FIX: Validate remote is configured before attempting push using clean execution
+        const remoteName = options.remote || 'origin';
+        const remoteValidation = await executeGitCommandClean(['remote', 'get-url', remoteName], repoPath, 5000);
+        if (!remoteValidation.success) {
           return {
             content: [{
               type: "text",
@@ -1928,6 +2249,39 @@ async function handleGitOperations(operation: string, repoPath: string, options:
             }],
             isError: true,
           };
+        }
+        
+        // Auto-detect if we need to set upstream tracking
+        let needsUpstream = options.set_upstream || options.u || false;
+        let currentBranch = options.branch;
+        
+        // Get current branch if not specified using clean execution
+        if (!currentBranch) {
+          const branchResult = await executeGitCommandClean(['branch', '--show-current'], repoPath, 5000);
+          if (branchResult.success && branchResult.stdout) {
+            // Clean output - no metadata pollution
+            currentBranch = branchResult.stdout.trim();
+            
+            // Validate branch name
+            if (/^[a-zA-Z0-9_\-\/\.]+$/.test(currentBranch) && currentBranch.length > 0 && currentBranch.length < 100) {
+              console.error(`[GIT-PUSH-CLEAN] Extracted clean branch name: '${currentBranch}'`);
+            } else {
+              console.error(`[GIT-PUSH-ERROR] Invalid branch name format: '${currentBranch}'`);
+              currentBranch = undefined;
+            }
+          } else {
+            console.error(`[GIT-PUSH-ERROR] Failed to get current branch: ${branchResult.stderr}`);
+          }
+        }
+        
+        // Check if current branch has upstream tracking using clean execution
+        if (currentBranch && !needsUpstream) {
+          const upstreamCheck = await executeGitCommandClean(['rev-parse', '--abbrev-ref', `${currentBranch}@{upstream}`], repoPath, 5000);
+          if (!upstreamCheck.success) {
+            // No upstream branch configured, we need to set it
+            needsUpstream = true;
+            console.error(`[GIT-PUSH] Branch '${currentBranch}' has no upstream, auto-enabling --set-upstream`);
+          }
         }
         
         args.push('push');
@@ -1941,7 +2295,8 @@ async function handleGitOperations(operation: string, repoPath: string, options:
           }
         }
         
-        if (options.set_upstream || options.u) {
+        // Auto-set upstream for new branches
+        if (needsUpstream) {
           args.push('--set-upstream');
         }
         
@@ -1962,27 +2317,82 @@ async function handleGitOperations(operation: string, repoPath: string, options:
         }
         
         // Add remote and branch
-        if (options.remote) args.push(options.remote);
-        if (options.branch) args.push(options.branch);
+        args.push(remoteName);
+        if (currentBranch) {
+          args.push(currentBranch);
+        } else if (options.branch) {
+          args.push(options.branch);
+        }
         
-        // Support for specific refspec
+        // Support for specific refspec (overrides remote/branch)
         if (options.refspec) {
+          // Remove remote and branch if refspec is specified
+          args.splice(-2); // Remove last 2 elements (remote and branch)
           args.push(options.refspec);
         }
+        
+        // CRITICAL: Validate all arguments are clean (no command metadata)
+        const cleanArgs = [];
+        for (const arg of args) {
+          if (typeof arg === 'string') {
+            // Skip arguments that contain command metadata
+            if (arg.includes('✅') || arg.includes('❌') || arg.includes('Command:') ||
+                arg.includes('Output:') || arg.includes('Duration:') || arg.includes('Exit code:') ||
+                arg.includes('Working Directory:') || arg.includes('Error:')) {
+              console.error(`[GIT-PUSH-SKIP] Skipping polluted argument: '${arg}'`);
+              continue;
+            }
+            cleanArgs.push(arg);
+          }
+        }
+        
+        // Replace args with clean args
+        args.length = 0;
+        args.push(...cleanArgs);
+        
+        console.error(`[GIT-PUSH] Prepared clean push args: [${args.join(', ')}]`);
         break;
       case 'pull':
-        // CRITICAL FIX: Validate remote is configured before attempting pull
-        // This prevents git pull from hanging when no remote is configured
+        // CRITICAL FIX: Validate remote is configured before attempting pull using clean execution
         const pullRemoteName = options.remote || 'origin';
-        const pullRemoteValidation = await executeCommand('git', ['remote', 'get-url', pullRemoteName], repoPath, 10000, 'git_remote');
-        if (pullRemoteValidation.isError) {
-          return {
-            content: [{
-              type: "text",
-              text: `❌ No remote '${pullRemoteName}' configured for pull operation\n\nWorking Directory: ${repoPath}\n\n🔧 To fix this:\n1. Add a remote: git remote add ${pullRemoteName} <repository-url>\n2. Or specify a different remote with options.remote\n\nThis validation prevents git pull from hanging indefinitely.`
-            }],
-            isError: true,
-          };
+        const pullRemoteValidation = await executeGitCommandClean(['remote', 'get-url', pullRemoteName], repoPath, 5000);
+        if (!pullRemoteValidation.success) {
+          // Check if ANY remotes exist to provide better guidance
+          const allRemotesCheck = await executeGitCommandClean(['remote', '-v'], repoPath, 5000);
+          const hasAnyRemotes = allRemotesCheck.success && allRemotesCheck.stdout.trim().length > 0;
+          
+          if (!hasAnyRemotes) {
+            return {
+              content: [{
+                type: "text",
+                text: `❌ No remotes configured in repository - cannot pull\n\nWorking Directory: ${repoPath}\n\n🔧 SOLUTION: Add a remote first\n\n📝 Step-by-step fix:\n\n1. 🔗 Add your GitHub/GitLab remote:\n{
+  "operation": "remote",
+  "options": {
+    "subcommand": "add",
+    "name": "origin",
+    "url": "https://github.com/your-username/your-repo.git"
+  }
+}\n\n2. ⬇️ Then pull from the remote:\n{
+  "operation": "pull"
+}\n\nℹ️ Why this happens:\n• Repository was initialized locally (git init)\n• No connection to remote repository established\n• Pull requires knowing which remote to fetch from\n\n📋 Alternative: Clone the repository instead of init\n{
+  "operation": "clone",
+  "options": {
+    "url": "https://github.com/your-username/your-repo.git",
+    "directory": "your-repo-name"
+  }
+}`
+              }],
+              isError: true,
+            };
+          } else {
+            return {
+              content: [{
+                type: "text",
+                text: `❌ Remote '${pullRemoteName}' not found\n\nWorking Directory: ${repoPath}\n\n📋 Available remotes:\n${allRemotesCheck.stdout}\n\n🔧 Solutions:\n• Use existing remote: {"operation": "pull", "options": {"remote": "existing-name"}}\n• Add '${pullRemoteName}' remote: {"operation": "remote", "options": {"subcommand": "add", "name": "${pullRemoteName}", "url": "your-repo-url"}}\n\nℹ️ This prevents git pull from hanging indefinitely.`
+              }],
+              isError: true,
+            };
+          }
         }
         
         args.push('pull');
@@ -2033,28 +2443,189 @@ async function handleGitOperations(operation: string, repoPath: string, options:
         if (options.branch) args.push(options.branch);
         break;
       case 'clone':
-        args.push('clone');
-        if (options.url) args.push(options.url);
-        if (options.directory) args.push(options.directory);
-        break;
-      case 'remote':
-        // CRITICAL FIX: Use hardened execution for git remote operations
-        // This prevents hanging and ensures proper cleanup
-        const remoteArgs = ['remote'];
-        if (options.subcommand) {
-          remoteArgs.push(options.subcommand); // add, remove, -v, get-url
-          if (options.name) remoteArgs.push(options.name); // origin
-          if (options.url) remoteArgs.push(options.url); // repository URL
-          if (options.args && Array.isArray(options.args)) {
-            remoteArgs.push(...options.args); // Additional arguments
-          }
-        } else {
-          // Default: list remotes with verbose output
-          remoteArgs.push('-v');
+        // CRITICAL: Validate repository URL is provided
+        if (!options.url && !options.repository) {
+          return {
+            content: [{
+              type: "text",
+              text: `❌ Missing repository URL for git clone operation\n\nWorking Directory: ${repoPath}\n\n🔧 Required parameter missing:\n• options.url or options.repository must contain the Git repository URL\n\n📝 Example usage:\n{
+  "operation": "clone",
+  "options": {
+    "url": "https://github.com/user/repo.git",
+    "directory": "my-repo"
+  }
+}\n\nℹ️ For GitHub repositories:\n• HTTPS: https://github.com/user/repo.git\n• SSH: git@github.com:user/repo.git"`
+            }],
+            isError: true,
+          };
         }
         
-        console.error(`[GIT-REMOTE-HARDENED] Using hardened execution for: git ${remoteArgs.join(' ')}`);
-        return await executeGitCommandHardened(remoteArgs, repoPath, 10000, 'git_remote');
+        args.push('clone');
+        
+        // Clone options
+        if (options.depth) {
+          args.push('--depth', options.depth.toString());
+        }
+        
+        if (options.branch) {
+          args.push('--branch', options.branch);
+        }
+        
+        if (options.single_branch) {
+          args.push('--single-branch');
+        }
+        
+        if (options.shallow) {
+          args.push('--shallow-submodules');
+        }
+        
+        if (options.recursive || options.recurse_submodules) {
+          args.push('--recursive');
+        }
+        
+        if (options.bare) {
+          args.push('--bare');
+        }
+        
+        if (options.mirror) {
+          args.push('--mirror');
+        }
+        
+        if (options.quiet) {
+          args.push('--quiet');
+        }
+        
+        if (options.verbose) {
+          args.push('--verbose');
+        }
+        
+        // Add the repository URL
+        const repoUrl = options.url || options.repository;
+        args.push(repoUrl);
+        
+        // Add target directory if specified
+        if (options.directory || options.target) {
+          const targetDir = options.directory || options.target;
+          args.push(targetDir);
+        }
+        
+        console.error(`[GIT-CLONE] Prepared clone args: [${args.join(', ')}]`);
+        break;
+      case 'remote':
+        // Enhanced remote operations with comprehensive subcommand handling
+        if (options.subcommand === 'add') {
+          // Validate required parameters for adding remote
+          if (!options.name || !options.url) {
+            return {
+              content: [{
+                type: "text",
+                text: `❌ Missing required parameters for git remote add\n\nWorking Directory: ${repoPath}\n\n🔧 Required parameters:\n• options.name: Remote name (e.g., 'origin')\n• options.url: Repository URL\n\n📝 Example:\n{
+  "operation": "remote",
+  "options": {
+    "subcommand": "add",
+    "name": "origin",
+    "url": "https://github.com/user/repo.git"
+  }
+}\n\nℹ️ Common remote names:\n• origin (primary repository)\n• upstream (original repository for forks)"`
+              }],
+              isError: true,
+            };
+          }
+          
+          // Add the remote using clean execution
+          const addResult = await executeGitCommandClean(['remote', 'add', options.name, options.url], repoPath, 10000);
+          if (addResult.success) {
+            return {
+              content: [{
+                type: "text",
+                text: `✅ Successfully added remote '${options.name}'\n\nRemote Name: ${options.name}\nURL: ${options.url}\nWorking Directory: ${repoPath}\n\n📝 Next steps:\n• Push to remote: git push ${options.name} <branch-name>\n• Set upstream: git push --set-upstream ${options.name} <branch-name>\n• View all remotes: git remote -v`
+              }],
+              isError: false,
+            };
+          } else {
+            return {
+              content: [{
+                type: "text",
+                text: `❌ Failed to add remote '${options.name}'\n\nWorking Directory: ${repoPath}\nError: ${addResult.stderr}\n\n🔧 Common issues:\n• Remote name already exists\n• Invalid repository URL\n• Network connectivity problems\n• Permission denied to repository`
+              }],
+              isError: true,
+            };
+          }
+        } else if (options.subcommand === 'remove' || options.subcommand === 'rm') {
+          if (!options.name) {
+            return {
+              content: [{
+                type: "text",
+                text: `❌ Missing remote name for git remote remove\n\nWorking Directory: ${repoPath}\n\n🔧 Required: options.name (remote name to remove)\n\n📝 Example:\n{
+  "operation": "remote",
+  "options": {
+    "subcommand": "remove",
+    "name": "origin"
+  }
+}`
+              }],
+              isError: true,
+            };
+          }
+          
+          const removeResult = await executeGitCommandClean(['remote', 'remove', options.name], repoPath, 10000);
+          if (removeResult.success) {
+            return {
+              content: [{
+                type: "text",
+                text: `✅ Successfully removed remote '${options.name}'\n\nWorking Directory: ${repoPath}`
+              }],
+              isError: false,
+            };
+          } else {
+            return {
+              content: [{
+                type: "text",
+                text: `❌ Failed to remove remote '${options.name}'\n\nWorking Directory: ${repoPath}\nError: ${removeResult.stderr}\n\n🔧 Possible issue: Remote '${options.name}' does not exist`
+              }],
+              isError: true,
+            };
+          }
+        } else {
+          // Default: list remotes or other subcommands
+          const remoteResult = await executeGitCommandClean(['remote', '-v'], repoPath, 10000);
+          if (remoteResult.success) {
+            const remoteOutput = remoteResult.stdout.trim();
+            if (remoteOutput.length === 0) {
+              return {
+                content: [{
+                  type: "text",
+                  text: `ℹ️ No remotes configured in repository\n\nWorking Directory: ${repoPath}\n\n🔧 To add a remote:\n{
+  "operation": "remote",
+  "options": {
+    "subcommand": "add",
+    "name": "origin",
+    "url": "https://github.com/user/repo.git"
+  }
+}\n\n📋 Common workflow:\n1. Add remote: git remote add origin <url>\n2. Push with upstream: git push --set-upstream origin <branch>\n3. Future pushes: git push`
+                }],
+                isError: false,
+              };
+            } else {
+              return {
+                content: [{
+                  type: "text",
+                  text: `✅ Configured remotes\n\nWorking Directory: ${repoPath}\n\n${remoteOutput}\n\n📝 Remote format: <name> <url> (fetch/push)`
+                }],
+                isError: false,
+              };
+            }
+          } else {
+            return {
+              content: [{
+                type: "text",
+                text: `❌ Failed to list remotes\n\nWorking Directory: ${repoPath}\nError: ${remoteResult.stderr}`
+              }],
+              isError: true,
+            };
+          }
+        }
+        break;
       case 'init':
         args.push('init');
         if (options.bare) args.push('--bare');
@@ -2107,6 +2678,9 @@ async function handleGitOperations(operation: string, repoPath: string, options:
       case 'pull_and_push':
         // This is a composite operation for pull-then-push workflow
         return await handlePullAndPushWorkflow(repoPath, options);
+      case 'setup_remote_and_pull':
+        // Composite operation: setup remote and pull
+        return await handleSetupRemoteAndPullWorkflow(repoPath, options);
       default:
         return {
           content: [{ type: "text", text: `Unsupported git operation: ${operation}` }],
@@ -2142,6 +2716,7 @@ async function handleGitOperations(operation: string, repoPath: string, options:
         break;
       case 'init':
       case 'branch':
+      case 'checkout':
         operationType = `git_${operation}`; // Other git operations
         break;
       default:
@@ -2208,6 +2783,40 @@ async function handlePackageManager(manager: string, operation: string, workingD
             args = ['install'];
             if (options.package) args.push(options.package);
             if (options.dev) args.push('--save-dev');
+            if (options.global) args.push('--global');
+            break;
+          case 'list':
+            args = ['list'];
+            if (options.depth !== undefined) args.push(`--depth=${options.depth}`);
+            if (options.global) args.push('--global');
+            break;
+          case 'run':
+            if (!options.script) {
+              return { content: [{ type: "text", text: "❌ Error: script name required for npm run" }], isError: true };
+            }
+            args = ['run', options.script];
+            break;
+          case 'update':
+            args = ['update'];
+            if (options.package) args.push(options.package);
+            if (options.global) args.push('--global');
+            break;
+          case 'remove':
+            if (!options.package) {
+              return { content: [{ type: "text", text: "❌ Error: package name required for npm remove" }], isError: true };
+            }
+            args = ['uninstall', options.package];
+            if (options.global) args.push('--global');
+            break;
+        }
+        break;
+        
+      case 'yarn':
+        switch (operation) {
+          case 'install':
+            args = options.package ? ['add', options.package] : ['install'];
+            if (options.dev) args.push('--dev');
+            if (options.global) args.push('--global');
             break;
           case 'list':
             args = ['list'];
@@ -2215,25 +2824,122 @@ async function handlePackageManager(manager: string, operation: string, workingD
             break;
           case 'run':
             if (!options.script) {
-              return { content: [{ type: "text", text: "Error: script name required" }], isError: true };
+              return { content: [{ type: "text", text: "❌ Error: script name required for yarn run" }], isError: true };
             }
             args = ['run', options.script];
             break;
           case 'update':
-            args = ['update'];
-            if (options.package) args.push(options.package);
+            args = options.package ? ['upgrade', options.package] : ['upgrade'];
             break;
           case 'remove':
             if (!options.package) {
-              return { content: [{ type: "text", text: "Error: package name required" }], isError: true };
+              return { content: [{ type: "text", text: "❌ Error: package name required for yarn remove" }], isError: true };
             }
-            args = ['uninstall', options.package];
+            args = ['remove', options.package];
             break;
         }
         break;
+        
+      case 'pip':
+        switch (operation) {
+          case 'install':
+            if (!options.package) {
+              return { content: [{ type: "text", text: "❌ Error: package name required for pip install" }], isError: true };
+            }
+            args = ['install', options.package];
+            if (options.user) args.push('--user');
+            if (options.upgrade) args.push('--upgrade');
+            break;
+          case 'list':
+            args = ['list'];
+            if (options.outdated) args.push('--outdated');
+            if (options.user) args.push('--user');
+            break;
+          case 'run':
+            return { content: [{ type: "text", text: "❌ Error: pip does not support 'run' operation. Use 'python -m module' instead." }], isError: true };
+          case 'update':
+            if (!options.package) {
+              return { content: [{ type: "text", text: "❌ Error: package name required for pip update" }], isError: true };
+            }
+            args = ['install', '--upgrade', options.package];
+            if (options.user) args.push('--user');
+            break;
+          case 'remove':
+            if (!options.package) {
+              return { content: [{ type: "text", text: "❌ Error: package name required for pip remove" }], isError: true };
+            }
+            args = ['uninstall', options.package, '-y']; // -y for non-interactive
+            break;
+        }
+        break;
+        
+      case 'composer':
+        switch (operation) {
+          case 'install':
+            args = options.package ? ['require', options.package] : ['install'];
+            if (options.dev) args.push('--dev');
+            if (options.global) {
+              command = 'composer';
+              args.unshift('global');
+            }
+            break;
+          case 'list':
+            args = ['show'];
+            if (options.installed) args.push('--installed');
+            break;
+          case 'run':
+            if (!options.script) {
+              return { content: [{ type: "text", text: "❌ Error: script name required for composer run" }], isError: true };
+            }
+            args = ['run-script', options.script];
+            break;
+          case 'update':
+            args = options.package ? ['update', options.package] : ['update'];
+            break;
+          case 'remove':
+            if (!options.package) {
+              return { content: [{ type: "text", text: "❌ Error: package name required for composer remove" }], isError: true };
+            }
+            args = ['remove', options.package];
+            break;
+        }
+        break;
+        
+      case 'dotnet':
+        switch (operation) {
+          case 'install':
+            if (!options.package) {
+              return { content: [{ type: "text", text: "❌ Error: package name required for dotnet add package" }], isError: true };
+            }
+            args = ['add', 'package', options.package];
+            if (options.version) args.push('--version', options.version);
+            break;
+          case 'list':
+            args = ['list', 'package'];
+            if (options.outdated) args.push('--outdated');
+            break;
+          case 'run':
+            if (!options.script) {
+              return { content: [{ type: "text", text: "❌ Error: project or script required for dotnet run" }], isError: true };
+            }
+            args = ['run'];
+            if (options.project) args.push('--project', options.project);
+            break;
+          case 'update':
+            args = options.package ? ['add', 'package', options.package] : ['restore'];
+            break;
+          case 'remove':
+            if (!options.package) {
+              return { content: [{ type: "text", text: "❌ Error: package name required for dotnet remove package" }], isError: true };
+            }
+            args = ['remove', 'package', options.package];
+            break;
+        }
+        break;
+        
       default:
         return {
-          content: [{ type: "text", text: `Unsupported package manager: ${manager}` }],
+          content: [{ type: "text", text: `❌ Unsupported package manager: ${manager}\n\n📋 Supported managers: npm, yarn, pip, composer, dotnet` }],
           isError: true,
         };
     }
@@ -2471,22 +3177,106 @@ async function handleDockerOperations(operation: string, options: any): Promise<
   }
 }
 
-// GitLab operations handler (placeholder)
-async function handleGitLabOperations(operation: string, projectId?: string, options?: any): Promise<any> {
+// Network operations handler
+async function handleNetworkOperations(operation: string, target?: string, options?: any): Promise<any> {
   try {
-    // This is a placeholder implementation
-    const result = {
-      content: [{
-        type: "text", 
-        text: `GitLab operation '${operation}' is not implemented yet. Requires GitLab token configuration.`
-      }],
-      isError: true,
-    };
+    let command = '';
+    let args: string[] = [];
+    
+    switch (operation) {
+      case 'ping':
+        if (!target) {
+          return { content: [{ type: "text", text: "❌ Ping requires a target (hostname or IP address)" }], isError: true };
+        }
+        command = process.platform === 'win32' ? 'ping' : 'ping';
+        args = process.platform === 'win32' ? ['-n', '4', target] : ['-c', '4', target];
+        if (options.count) {
+          args[1] = process.platform === 'win32' ? options.count.toString() : options.count.toString();
+        }
+        break;
+        
+      case 'curl':
+        if (!target) {
+          return { content: [{ type: "text", text: "❌ Curl requires a target URL" }], isError: true };
+        }
+        command = 'curl';
+        args = [target];
+        if (options.method) args.push('-X', options.method);
+        if (options.headers) {
+          Object.entries(options.headers).forEach(([key, value]) => {
+            args.push('-H', `${key}: ${value}`);
+          });
+        }
+        if (options.data) args.push('-d', options.data);
+        if (options.follow) args.push('-L');
+        if (options.insecure) args.push('-k');
+        if (options.verbose) args.push('-v');
+        if (options.silent) args.push('-s');
+        break;
+        
+      case 'wget':
+        if (!target) {
+          return { content: [{ type: "text", text: "❌ Wget requires a target URL" }], isError: true };
+        }
+        command = 'wget';
+        args = [target];
+        if (options.output) args.push('-O', options.output);
+        if (options.quiet) args.push('-q');
+        if (options.no_check_certificate) args.push('--no-check-certificate');
+        break;
+        
+      case 'dns_lookup':
+        if (!target) {
+          return { content: [{ type: "text", text: "❌ DNS lookup requires a target hostname" }], isError: true };
+        }
+        command = process.platform === 'win32' ? 'nslookup' : 'nslookup';
+        args = [target];
+        if (options.dns_server) args.push(options.dns_server);
+        break;
+        
+      case 'port_scan':
+        if (!target) {
+          return { content: [{ type: "text", text: "❌ Port scan requires a target (hostname or IP address)" }], isError: true };
+        }
+        // Use netcat for basic port checking (Windows: Test-NetConnection via PowerShell)
+        if (process.platform === 'win32') {
+          command = 'powershell';
+          const port = options.port || 80;
+          args = ['-Command', `Test-NetConnection -ComputerName ${target} -Port ${port} | Format-Table -AutoSize`];
+        } else {
+          command = 'nc';
+          const port = options.port || 80;
+          args = ['-zv', target, port.toString()];
+        }
+        break;
+        
+      case 'network_info':
+        // Get network interface information
+        command = process.platform === 'win32' ? 'ipconfig' : 'ifconfig';
+        args = process.platform === 'win32' ? ['/all'] : [];
+        break;
+        
+      default:
+        return {
+          content: [{ type: "text", text: `❌ Unsupported network operation: ${operation}\n\n📋 Available operations: ping, curl, wget, port_scan, dns_lookup, network_info` }],
+          isError: true,
+        };
+    }
+    
+    const result = await executeCommand(command, args, process.cwd(), undefined, 'command');
+    
+    // Ensure we never return null
+    if (!result) {
+      return {
+        content: [{ type: "text", text: `Network operation '${operation}' completed but returned no result` }],
+        isError: true,
+      };
+    }
     
     return result;
   } catch (error) {
     return {
-      content: [{ type: "text", text: `GitLab operation '${operation}' failed: ${error instanceof Error ? error.message : String(error)}` }],
+      content: [{ type: "text", text: `❌ Network operation '${operation}' failed: ${error instanceof Error ? error.message : String(error)}` }],
       isError: true,
     };
   }
@@ -2497,11 +3287,11 @@ const STATIC_TOOLS_RESPONSE = {
   tools: [
     {
       name: "execute_command",
-      description: "Execute a shell command with security controls and timeout protection",
+      description: "🚫 Execute NON-GIT shell commands only. ALL Git commands (git, git checkout, etc.) are BLOCKED and must use 'git_operations' tool instead.",
       inputSchema: {
         type: "object",
         properties: {
-          command: { type: "string", description: "The command to execute", minLength: 1 },
+          command: { type: "string", description: "🚫 The command to execute (Git commands are BLOCKED - use git_operations tool for ALL git operations)", minLength: 1 },
           args: { type: "array", items: { type: "string" }, description: "Command arguments", default: [] },
           timeout: { type: "number", description: "Timeout in milliseconds", minimum: 1000, maximum: 300000, default: 30000 },
           workingDirectory: { type: "string", description: "Working directory for execution" }
@@ -2521,17 +3311,17 @@ const STATIC_TOOLS_RESPONSE = {
     },
     {
       name: "git_operations",
-      description: "Git version control operations",
+      description: "🔧 PREFERRED tool for ALL Git version control operations (init, clone, add, commit, push, pull, remote, etc.). Use this instead of execute_command for git commands.",
       inputSchema: {
         type: "object",
         properties: {
           operation: {
             type: "string",
-            enum: ['status', 'log', 'diff', 'branch', 'add', 'commit', 'push', 'pull', 'fetch', 'clone', 'remote', 'init', 'init_and_push', 'pull_and_push'],
-            description: "Git operation to perform"
+            enum: ['status', 'log', 'diff', 'branch', 'checkout', 'add', 'commit', 'push', 'pull', 'fetch', 'clone', 'remote', 'init', 'init_and_push', 'pull_and_push', 'setup_remote_and_pull'],
+            description: "Git operation to perform - includes remote operations for adding/managing remotes"
           },
           repo_path: { type: "string", description: "Repository path", default: "." },
-          options: { type: "object", description: "Operation options", default: {} }
+          options: { type: "object", description: "Operation-specific options:\n  Clone: {url: 'https://github.com/user/repo.git', directory: 'repo-name', branch: 'main', depth: 1}\n  Remote add: {subcommand: 'add', name: 'origin', url: 'https://github.com/user/repo.git'}\n  Remote list: {} (default) or {subcommand: 'list'} - shows all configured remotes\n  Remote remove: {subcommand: 'remove', name: 'origin'}\n  Setup remote and pull: {remote_url: 'https://github.com/user/repo.git', remote_name: 'origin'} - one-step solution\n  Branch create: {create: true, name: 'feature-branch'}\n  Branch checkout: {checkout: true, name: 'main'}\n  Checkout new: {name: 'new-branch', create: true}\n  Push upstream: {set_upstream: true} or {u: true} (auto-detected for new branches)\n  Push force: {force: true} or {force: 'with-lease'}", default: {} }
         },
         required: ["operation"]
       }
@@ -2576,14 +3366,14 @@ const STATIC_TOOLS_RESPONSE = {
       }
     },
     {
-      name: "gitlab_operations",
-      description: "GitLab API operations",
+      name: "network_operations",
+      description: "Network utilities and connectivity testing (ping, curl, DNS lookup, port scanning)",
       inputSchema: {
         type: "object",
         properties: {
-          operation: { type: "string", enum: ['projects', 'issues', 'merge_requests', 'pipelines', 'branches'], description: "GitLab operation to perform" },
-          project_id: { type: "string", description: "Project ID" },
-          options: { type: "object", description: "Operation options", default: {} }
+          operation: { type: "string", enum: ['ping', 'curl', 'wget', 'port_scan', 'dns_lookup', 'network_info'], description: "Network operation to perform" },
+          target: { type: "string", description: "Target hostname, IP address, or URL" },
+          options: { type: "object", description: "Operation-specific options (e.g., {port: 80, count: 5, method: 'GET'})", default: {} }
         },
         required: ["operation"]
       }
@@ -2611,7 +3401,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
   
   try {
     // Add timeout protection at MCP request level
-    const timeoutPromise = new Promise((_, reject) => {
+    const timeoutPromise = new Promise<typeof STATIC_TOOLS_RESPONSE>((_, reject) => {
       setTimeout(() => {
         reject(new Error('ListTools request timed out after 5 seconds'));
       }, 5000); // 5 second timeout for protocol requests
@@ -2682,6 +3472,47 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           case "execute_command": {
             try {
               const args = ExecuteCommandSchema.parse(request.params.arguments || {});
+              
+              // COMPLETE BLOCK: Check if this is ANY git-related command
+              const command = args.command.toLowerCase().trim();
+              const gitKeywords = [
+                'git', 'checkout', 'commit', 'push', 'pull', 'fetch', 'clone', 'init',
+                'add', 'rm', 'mv', 'status', 'log', 'diff', 'branch', 'merge', 
+                'rebase', 'reset', 'tag', 'remote', 'stash', 'cherry-pick',
+                'bisect', 'grep', 'show', 'config', 'clean', 'archive', 'blame',
+                'describe', 'shortlog', 'reflog', 'rev-parse', 'fsck', 'gc',
+                'prune', 'pack-refs', 'update-index', 'ls-files', 'cat-file'
+              ];
+              
+              const isGitCommand = (
+                command === 'git' || 
+                command.startsWith('git ') ||
+                command.startsWith('git-') ||
+                command.endsWith('git') ||
+                command.includes('/git') ||
+                command.includes('\\git') ||
+                gitKeywords.some(keyword => command.includes(keyword)) ||
+                (args.args && args.args.length > 0 && args.args.some(arg => 
+                  gitKeywords.some(keyword => arg.toLowerCase().includes(keyword))
+                ))
+              );
+              
+              if (isGitCommand) {
+                return {
+                  content: [{ 
+                    type: "text", 
+                    text: `🚫 BLOCKED: Git commands must use the 'git_operations' tool instead of 'execute_command'.\n\n` +
+                          `❌ Attempted command: ${args.command} ${(args.args || []).join(' ')}\n\n` +
+                          `✅ Use git_operations tool with operations like:\n` +
+                          `• init, clone, status, add, commit\n` +
+                          `• push, pull, fetch, remote\n` +
+                          `• branch, checkout, log, diff\n\n` +
+                          `💡 Example: Use git_operations with operation='checkout' and options={name: 'branch-name'}\n\n` +
+                          `📋 This ensures proper git handling, authentication, and error management.`
+                  }],
+                  isError: true,
+                };
+              }
               
               // Security check
               const safety = isCommandSafe(args.command);
@@ -2824,13 +3655,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             break;
           }
 
-          case "gitlab_operations": {
+          case "network_operations": {
             try {
-              const args = GitLabOperationsSchema.parse(request.params.arguments || {});
-              result = await handleGitLabOperations(args.operation, args.project_id, args.options);
+              const args = NetworkOperationsSchema.parse(request.params.arguments || {});
+              result = await handleNetworkOperations(args.operation, args.target, args.options);
             } catch (parseError) {
               return {
-                content: [{ type: "text", text: `Invalid gitlab_operations arguments: ${parseError instanceof Error ? parseError.message : String(parseError)}` }],
+                content: [{ type: "text", text: `Invalid network_operations arguments: ${parseError instanceof Error ? parseError.message : String(parseError)}` }],
                 isError: true,
               };
             }
@@ -2843,7 +3674,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             return {
               content: [{ 
                 type: "text", 
-                text: `❌ Unknown tool: '${request.params.name}'\n\n📋 Available tools:\n• execute_command\n• get_system_info\n• git_operations\n• package_manager\n• run_operations\n• docker_operations\n• gitlab_operations\n\n💡 Check your tool name spelling and try again.` 
+                text: `❌ Unknown tool: '${request.params.name}'\n\n📋 Available tools:\n• execute_command\n• get_system_info\n• git_operations\n• package_manager\n• run_operations\n• docker_operations\n• network_operations\n\n💡 Check your tool name spelling and try again.`
               }],
               isError: true,
             };

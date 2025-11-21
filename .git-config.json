@@ -1,0 +1,34 @@
+{
+  "envFilePaths": [
+    "${HOME}/.env",
+    "${HOME}/Documents/.env",
+    "${PWD}/.env"
+  ],
+  "defaultBranch": "main",
+  "defaultRemote": "origin",
+  "credentialHelper": null,
+  "gitUserName": null,
+  "gitUserEmail": null,
+  "workingDirectory": "${PWD}",
+  "tempDirectory": "${HOME}/tmp",
+  "pathTemplates": {
+    "repository": "${PWD}",
+    "backup": "${HOME}/git-backups",
+    "logs": "${HOME}/git-logs"
+  },
+  "urlTemplates": {
+    "github": "https://github.com/${USER}/${REPO}.git",
+    "gitlab": "https://gitlab.com/${USER}/${REPO}.git"
+  },
+  "messageTemplates": {
+    "feature": "feat: ${DESCRIPTION} - ${DATE}",
+    "bugfix": "fix: ${DESCRIPTION} - ${DATE}",
+    "docs": "docs: ${DESCRIPTION} - ${DATE}",
+    "default": "${DESCRIPTION}"
+  },
+  "branchTemplates": {
+    "feature": "feature/${USER}-${DESCRIPTION}",
+    "bugfix": "bugfix/${USER}-${DESCRIPTION}",
+    "hotfix": "hotfix/${VERSION}"
+  }
+}
